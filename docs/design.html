@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>おいつけ！（速さの問題） 設計書</title>
+<style>
+  body { max-width: 820px; margin: 0 auto; padding: 32px 20px 64px; font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif; line-height: 1.75; color: #1f2937; }
+  h1 { font-size: 28px; margin-bottom: 4px; }
+  h2 { font-size: 21px; margin-top: 40px; padding-bottom: 4px; border-bottom: 2px solid #e5e7eb; }
+  h3 { font-size: 17px; margin-top: 24px; }
+  .meta { color: #6b7280; font-size: 14px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 15px; }
+  th, td { border: 1px solid #d5dae2; padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f3f5f8; }
+  figure { margin: 16px 0; }
+  figcaption { font-size: 13px; color: #6b7280; text-align: center; }
+  svg { width: 100%; height: auto; display: block; }
+  code { background: #f3f5f8; padding: 1px 5px; border-radius: 4px; }
+  select { font-size: 14px; padding: 3px 6px; border-radius: 6px; border: 1px solid #9aa3b2; background: #fff; max-width: 100%; }
+  select.answered { border-color: #2563eb; background: #eff6ff; }
+  button { font-size: 15px; padding: 6px 14px; border-radius: 6px; border: 1px solid #2563eb; background: #2563eb; color: #fff; cursor: pointer; }
+  #copied { color: #059669; font-size: 14px; margin-left: 8px; }
+  .note { background: #fffbeb; border-left: 4px solid #f59e0b; padding: 8px 12px; font-size: 14px; }
+  .ot { color: #2563eb; font-weight: 600; }  /* 弟 */
+  .an { color: #dc2626; font-weight: 600; }  /* 兄 */
+  .gap { color: #b45309; font-weight: 600; } /* 差 */
+</style>
+</head>
+<body>
+
+<h1>おいつけ！（速さの問題） 設計書</h1>
+<p class="meta">2026-12-02 作成 ・ 同日改訂(Q1〜Q7決定。x を弟の時間にするか兄の時間にするかは問題ごとに決めておく/条件を動かす問題を別モードに/追いつけない問題をおまけに) ・ 合意済み・試作版を実装(2026-12-02) ・ フォルダ <code>game_math1_speed_catchup/</code></p>
+
+<h2>概要</h2>
+<p>二人が<strong>時間差で出発して、あとの人が追いつく</strong>速さの問題を、
+<strong>歩くようす(道)・グラフ・式</strong>の3つを同時に表示し、1本の時刻カーソルで連動させて解くゲーム。
+追いつく場所を予想して旗を立て、再生して確かめ、最後に方程式を完成させる。</p>
+<table>
+  <tr><th>項目</th><th>内容</th></tr>
+  <tr><td>対象</td><td>中学1年生(数学「一次方程式の利用 ― 速さ」)。授業のすき間・家庭学習</td></tr>
+  <tr><td>1回の長さ</td><td><strong>約5分</strong>。基本モード3問(1問 約1分30秒)+まとめ。おまけ1問(任意、約1分)。別に「出発時刻を決めろ」モード(3問・約5分)</td></tr>
+  <tr><td>端末</td><td>PC(マウス)とタブレット・Chromebook(タッチ)の両方。縦・横の両方に対応</td></tr>
+  <tr><td>遊び方の核</td><td>問題を読む → 追いつく場所に旗を立てる → 再生して3画面で確かめる → 式を完成させる</td></tr>
+  <tr><td>技術</td><td>HTML + JavaScript + Canvas、外部ライブラリ・ビルドなし(これまでの2作と同じ)</td></tr>
+</table>
+
+<h3>学習目標</h3>
+<p>プレイ後に次の4点を説明できる状態を目指す。</p>
+<ol>
+  <li>あとから出る人が出発する時点で、先に出た人は <code>(速さ)×(時間差)</code> だけ先にいる</li>
+  <li>追いつくのは<strong>二人の道のりが等しくなるとき</strong>。だから「<span class="ot">弟の道のり</span> = <span class="an">兄の道のり</span>」で方程式が立つ</li>
+  <li>二人の差は、1分ごとに<strong>速さの差</strong>だけ縮む(<code>差 ÷ 速さの差</code> でも求められる)</li>
+  <li>グラフでは、追いつく点は<strong>2本の線が交わる点</strong>。時間差は線の出発点の横のずれ、速さは線の傾きとして表れる</li>
+</ol>
+<p class="note">中1の教科書では「一次方程式」の章が「比例・反比例」の章より先にある。そのためグラフは、式 <code>y = ax</code> として扱わず、<strong>方眼に「何分後に何m」を点で打った図</strong>(時間と道のりのダイヤグラム)として見せる。<code>y =</code> の式は出さない。</p>
+
+<h2>3つの表示のつなぎ方</h2>
+<table>
+  <tr><th>何を見るか</th><th>道(歩くようす)</th><th>グラフ</th><th>式</th></tr>
+  <tr><td>今の位置</td><td>二人のキャラの位置</td><td>線の上の点</td><td><code>80 × 12 = 960</code> のように今の時刻を入れた値</td></tr>
+  <tr><td>時間差</td><td>兄が家で待っている時間(待ち時間の表示)</td><td>兄の線の出発点の横のずれ</td><td><code>(x − 10)</code> の 10</td></tr>
+  <tr><td>先に進んだ距離</td><td>兄が出発した瞬間の二人の間</td><td>そのときの2本の線の縦の差</td><td><code>80 × 10 = 800</code></td></tr>
+  <tr><td>二人の差</td><td>二人の間に出るオレンジの帯</td><td>2本の線の縦のすき間(オレンジ)</td><td>「差 = 960 − 480 = 480」</td></tr>
+  <tr><td>追いつく瞬間</td><td>二人が並ぶ</td><td>交点</td><td>左辺 = 右辺 になる</td></tr>
+</table>
+<ul>
+  <li><strong>時刻カーソルを1本にする。</strong>道の下のスライダーか、グラフ上の縦線をドラッグすると、3つの表示すべてが同じ時刻に動く。</li>
+  <li><strong>色をそろえる。</strong><span class="ot">弟 = 青</span>、<span class="an">兄 = 赤</span>、<span class="gap">差 = オレンジ</span>。キャラ・線・式の項で同じ色を使う。</li>
+  <li><strong>指さしでつなぐ。</strong>式の項をタップ(マウスなら乗せる)すると、道とグラフの対応する部分が光る。逆に、グラフの交点をタップすると式の解が光る。</li>
+</ul>
+
+<h2>画面構成</h2>
+<figure>
+<svg viewBox="0 0 760 430" role="img" aria-label="横向きの画面モックアップ" font-size="13">
+  <rect x="10" y="10" width="740" height="410" rx="8" fill="none" stroke="#8a94a6" stroke-width="1.25"/>
+  <text x="26" y="36" font-size="14" font-weight="600" fill="#1f2937">問題2/3  弟が家を出て10分後、兄が自転車で追いかけた。</text>
+  <text x="600" y="36" fill="#475569">⏱ 2:40 ☆☆</text>
+  <line x1="10" y1="48" x2="750" y2="48" stroke="#d5dae2"/>
+  <!-- road -->
+  <rect x="30" y="92" width="700" height="26" fill="#e7e5e4"/>
+  <text x="30" y="84" fill="#475569">🏠 家</text><text x="690" y="84" fill="#475569">駅 1600m</text>
+  <rect x="258" y="96" width="198" height="18" fill="#f59e0b" opacity="0.35"/>
+  <text x="330" y="110" fill="#92400e" font-size="12">差 480m</text>
+  <circle cx="456" cy="105" r="11" fill="#2563eb"/><text x="446" y="140" fill="#2563eb" font-weight="600">弟</text>
+  <circle cx="258" cy="105" r="11" fill="#dc2626"/><text x="248" y="140" fill="#dc2626" font-weight="600">兄</text>
+  <path d="M555 72 v32" stroke="#16a34a" stroke-width="2"/><path d="M555 72 l16 6 l-16 6z" fill="#16a34a"/>
+  <text x="540" y="140" fill="#16a34a" font-size="12">あなたの予想</text>
+  <!-- slider -->
+  <line x1="60" y1="160" x2="700" y2="160" stroke="#94a3b8" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="444" cy="160" r="10" fill="#fff" stroke="#334155" stroke-width="2"/>
+  <text x="30" y="165" fill="#475569" font-size="12">時刻</text><text x="460" y="182" fill="#334155" font-size="12">12分</text>
+  <!-- graph -->
+  <line x1="60" y1="390" x2="390" y2="390" stroke="#334155"/>
+  <line x1="60" y1="390" x2="60" y2="195" stroke="#334155"/>
+  <g stroke="#eef0f3"><line x1="60" y1="340" x2="390" y2="340"/><line x1="60" y1="290" x2="390" y2="290"/><line x1="60" y1="240" x2="390" y2="240"/><line x1="160" y1="390" x2="160" y2="200"/><line x1="260" y1="390" x2="260" y2="200"/><line x1="360" y1="390" x2="360" y2="200"/></g>
+  <text x="18" y="244" fill="#475569" font-size="11">1200</text><text x="24" y="294" fill="#475569" font-size="11">800</text><text x="24" y="344" fill="#475569" font-size="11">400</text>
+  <text x="155" y="406" fill="#475569" font-size="11">5</text><text x="252" y="406" fill="#475569" font-size="11">10</text><text x="352" y="406" fill="#475569" font-size="11">15</text>
+  <text x="330" y="420" fill="#475569" font-size="11">時間[分]</text><text x="20" y="206" fill="#475569" font-size="11">道のり[m]</text>
+  <line x1="60" y1="390" x2="380" y2="230" stroke="#2563eb" stroke-width="3"/>
+  <line x1="260" y1="390" x2="380" y2="210" stroke="#dc2626" stroke-width="3"/>
+  <line x1="300" y1="270" x2="300" y2="330" stroke="#f59e0b" stroke-width="6" opacity="0.5"/>
+  <line x1="300" y1="200" x2="300" y2="390" stroke="#334155" stroke-dasharray="4 4"/>
+  <circle cx="300" cy="270" r="5" fill="#2563eb"/><circle cx="300" cy="330" r="5" fill="#dc2626"/>
+  <circle cx="360" cy="240" r="7" fill="none" stroke="#16a34a" stroke-width="2.5"/>
+  <text x="250" y="232" fill="#16a34a" font-size="12">ここで交わる?</text>
+  <!-- formula -->
+  <rect x="420" y="200" width="315" height="200" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="436" y="226" fill="#475569">12分のとき</text>
+  <text x="436" y="252" fill="#2563eb">弟  80 × 12 = 960 m</text>
+  <text x="436" y="276" fill="#dc2626">兄  240 × (12 − 10) = 480 m</text>
+  <text x="436" y="300" fill="#b45309">差  960 − 480 = 480 m</text>
+  <line x1="436" y1="314" x2="720" y2="314" stroke="#e2e8f0"/>
+  <text x="436" y="340" fill="#475569">追いつくとき(x分後)</text>
+  <text x="436" y="368" font-size="16"><tspan fill="#2563eb">80x</tspan><tspan fill="#334155"> = </tspan><tspan fill="#dc2626">240(x − </tspan><tspan fill="#334155">[  ]</tspan><tspan fill="#dc2626">)</tspan></text>
+  <text x="436" y="390" fill="#94a3b8" font-size="12">□に入る数をえらぼう</text>
+</svg>
+<figcaption>横向き:上に道とスライダー、左下にグラフ、右下に式</figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 760 300" role="img" aria-label="縦向きの画面配置" font-size="13">
+  <rect x="270" y="10" width="220" height="280" rx="10" fill="none" stroke="#8a94a6" stroke-width="1.25"/>
+  <rect x="282" y="22" width="196" height="24" rx="4" fill="#f3f5f8"/><text x="292" y="39" fill="#475569" font-size="12">問題文・残り時間</text>
+  <rect x="282" y="52" width="196" height="50" rx="4" fill="#e7e5e4"/><text x="292" y="82" fill="#475569" font-size="12">道+スライダー</text>
+  <rect x="282" y="108" width="196" height="100" rx="4" fill="#fff" stroke="#cbd5e1"/><text x="292" y="162" fill="#475569" font-size="12">グラフ</text>
+  <rect x="282" y="214" width="196" height="64" rx="4" fill="#f8fafc" stroke="#cbd5e1"/><text x="292" y="250" fill="#475569" font-size="12">式・答えのボタン</text>
+</svg>
+<figcaption>縦向き:上から 問題文 → 道 → グラフ → 式 の順に縦に並べる(道は横長なのでどちらの向きでも上に置く)</figcaption>
+</figure>
+
+<h3>PCとタブレットの両方で使えるようにする工夫</h3>
+<ul>
+  <li>入力は Pointer Events にまとめ、マウス・タッチ・ペンを同じように扱う。ドラッグ中はページがスクロールしないようにする。</li>
+  <li>ボタン・スライダーのつまみ・旗は、指で押せる大きさ(44px 以上)にする。乗せたとき(hover)にしか出ない情報は作らず、タップでも同じものが出るようにする。</li>
+  <li>キーボードでも操作できるようにする(PC向け):← → でカーソルを1分ずつ動かし、スペースで再生・停止する。</li>
+  <li>文字の大きさは前作と同じく、標準の約2倍(狭い画面では約1.4倍)。</li>
+</ul>
+
+<h2>1問の流れ(約1分30秒)</h2>
+<table>
+  <tr><th>段階</th><th>画面で起きること</th><th>目安</th><th>ねらい</th></tr>
+  <tr><td>① 問題</td><td>問題文を表示する。聞かれるのは「<strong>弟が家を出てから</strong>何分後?」か「<strong>兄が出発してから</strong>何分後?」のどちらか(問題によって変わる)。兄が出発するまでの10分間を早送りで再生し、「兄が出るとき、弟は800m先」を道とグラフに表示する</td><td>15秒</td><td>時間差 = 先に進んだ距離</td></tr>
+  <tr><td>② 予想</td><td>道の上(グラフの上でもよい)に「ここで追いつく」と思う位置の旗を立てる</td><td>15秒</td><td>先に考える</td></tr>
+  <tr><td>③ 再生</td><td>二人が歩き、グラフに線がのび、式に今の値が入る。オレンジの差の帯が縮んでいき、並んだ瞬間に止まる。旗との近さで判定する。止まったあとはスライダーで自由に戻せる</td><td>20秒</td><td>3つの表示のつながりを見る</td></tr>
+  <tr><td>④ 式</td><td>問題文で決められた x(<strong>弟が家を出てからの時間</strong>か<strong>兄が出発してからの時間</strong>。下の「x の決め方」)を使って、方程式の□を埋める</td><td>30秒</td><td>道のりが等しい → 方程式</td></tr>
+  <tr><td>⑤ 答え</td><td>グラフの交点をタップし、目盛りから「何分後・家から何m」を±ボタンで読み取って答える。時間は x と同じ時計(弟から/兄から)で答える。正解すると、方程式を解く手順(<code>160x = 2400 → x = 15</code>)と、グラフの交点・道の並んだ位置が同時に光る</td><td>15秒</td><td>交点 = 方程式の解</td></tr>
+  <tr><td>⑥ 結果</td><td>☆を表示し、ひとことで解説する(例:「差800mが1分に160mずつ縮む → 5分で追いつく」)</td><td>10秒</td><td>別の解き方とも結びつける</td></tr>
+</table>
+
+<h3>x の決め方(問題ごとに、兄の時間か弟の時間かを決めておく)</h3>
+<p>x を何にするかは<strong>問題ごとにあらかじめ決めておき</strong>、問題文で示す(例:「兄が出発してから x 分後に追いつくとして、方程式をつくろう」)。プレイヤーは選ばない。式の型も問題によって決まる。</p>
+<table>
+  <tr><th>問題で決めた x</th><th>式の型</th><th>グラフ</th><th>解</th></tr>
+  <tr><td>x = <span class="ot">弟が家を出てから</span>の時間</td><td><code><span class="ot">80x</span> = <span class="an">240(x − □)</span></code></td><td>横軸の「弟の時計」の目盛り(0, 5, 10, 15…)を濃く表示</td><td>x = 15</td></tr>
+  <tr><td>x = <span class="an">兄が出発してから</span>の時間</td><td><code><span class="ot">80(x + □)</span> = <span class="an">240x</span></code></td><td>横軸の下の「兄の時計」の目盛り(弟の10分を兄の0分とする)を濃く表示</td><td>x = 5</td></tr>
+</table>
+<ul>
+  <li>グラフの横軸の目盛りは常に2本(弟の時計・兄の時計)出し、その問題の x の時計を濃く、もう一方を薄く表示する。2本を並べることで「兄の時計 = 弟の時計 − 10」が目で見える。</li>
+  <li>1回の3問には、弟の時間の問題と兄の時間の問題を両方入れる(1問目は弟の時間、2問目は兄の時間、3問目はどちらかをランダム)。</li>
+  <li>答えの段階で、もう一方の時計に読みかえた値も添えて見せる(例:「兄が出発して5分後 = 弟が家を出て15分後」)。</li>
+</ul>
+
+<h3>式の入れ方</h3>
+<p>型は固定し、数だけを入れる<strong>穴埋め式</strong>にする(5分に収めるため。文字や式を自由に打ち込ませない)。□をタップすると、数の候補(問題に出てくる数+まぎらわしい数)が4つ出る。</p>
+<table>
+  <tr><th>問題</th><th>□の数</th><th>例(x が弟の時間の問題/兄の時間の問題)</th></tr>
+  <tr><td>1問目</td><td>1つ(時間差だけ)</td><td><code>80x = 240(x − □)</code> / <code>80(x + □) = 240x</code></td></tr>
+  <tr><td>2問目・3問目</td><td>3つ</td><td><code>□x = □(x − □)</code> / <code>□(x + □) = □x</code></td></tr>
+</table>
+<p>まぎらわしい選択肢は、よくある間違いをもとに作る。</p>
+<table>
+  <tr><th>よくある間違い</th><th>選択肢の例</th></tr>
+  <tr><td>時間差を足す/引く向きを間違える</td><td><code>240(x + 10)</code>、<code>80(x − 10)</code></td></tr>
+  <tr><td>速さを入れかえる</td><td><code>240x = 80(x − 10)</code></td></tr>
+  <tr><td>先に進んだ距離(800)と時間差(10)を取り違える</td><td><code>240(x − 800)</code></td></tr>
+  <tr><td>x がどちらの時間かを読みちがえる</td><td>x が兄の時間の問題で、弟の時間の型 <code>80x = 240(x − 10)</code> を作る/グラフで弟の時計の目盛りを読んで「15分後」と答える</td></tr>
+  <tr><td>解(何分後)と答え(何m)を取り違える</td><td>答えの欄で「15m」「1200分」を出す</td></tr>
+</table>
+
+<h2>モードと1回分の中身</h2>
+<h3>基本モード(約5分)</h3>
+<table>
+  <tr><th>#</th><th>内容</th></tr>
+  <tr><td>1問目</td><td>基本形。弟が忘れ物をして家を出て、気づいた兄が自転車で追いかける。式の□は1つ</td></tr>
+  <tr><td>2問目</td><td>数字を変えた基本形。□は3つ</td></tr>
+  <tr><td>3問目</td><td>数字を変えた基本形。□は3つ</td></tr>
+  <tr><td>まとめ</td><td>☆の合計と、学習目標の1文まとめを表示する。もう一度遊ぶと、別の数の問題が出る。「おまけに挑戦」ボタンを出す</td></tr>
+  <tr><td>おまけ(任意)</td><td><strong>追いつけない問題</strong>。兄の自転車がパンクして歩いて追いかける(弟 分速80m、兄 分速70m)。4択「何分後に追いつく?」に「追いつけない」を含める。再生すると差の帯が広がり、グラフの2本の線は離れていく。式 <code>80x = 70(x − 10)</code> を解くと <code>x = −70</code> になり、「時間がマイナス = 追いつく時刻はない」と解説する</td></tr>
+</table>
+<h3>「出発時刻を決めろ」モード(約5分・3問)</h3>
+<p>スタート画面から基本モードと別に選ぶ。問題例:「駅(1600m)より手前で追いつくには、兄はおそくとも何分後に出ればいい?」。
+兄の出発時刻をスライダーで動かすと、グラフの赤い線が横に平行移動し、式の時間差の数も変わる。ちょうど駅で追いつく時刻を見つけて、式の□を埋めて確かめる。
+☆1は「1回目で条件を満たす出発時刻を見つけた」、☆2・☆3は基本モードと同じ。</p>
+
+<p>問題は、数の組み合わせを集めた問題集からランダムに選ぶ。答えがきりのよい整数(分・m)になる組み合わせだけを入れる。単位は分速(m/分)・m・分にそろえ、換算は出さない。<br>
+例:<span class="ot">弟 分速80m</span>、<span class="an">兄 分速240m</span>、時間差10分 → <code>80x = 240(x − 10)</code> → <code>x = 15</code>(兄の時間なら <code>80(x + 10) = 240x</code> → <code>x = 5</code>)、家から1200m。</p>
+
+<h2>評価(☆の付け方)</h2>
+<table>
+  <tr><th>☆</th><th>条件</th></tr>
+  <tr><td>☆1</td><td>旗が、追いついた場所から一定の範囲内(道の長さの10%以内)にある</td></tr>
+  <tr><td>☆2</td><td>式を1回目で正しく完成できた</td></tr>
+  <tr><td>☆3</td><td>グラフの交点から、聞かれた時間(何分後)と道のり(家から何m)を1回目で正しく読み取れた</td></tr>
+</table>
+<p>まちがえてもやり直せて、先に進める。時間制限は設けず、画面の時計は目安として表示するだけにする(5分を超えても続けられる)。</p>
+
+<h2>計算の考え方</h2>
+<ul>
+  <li>時刻 t(弟が出発してからの分)での道のり:<span class="ot">弟 = a·t</span>、<span class="an">兄 = b·(t − d)</span>(t &lt; d のときは0)。追いつく時刻は <code>t = b·d / (b − a)</code>。兄の時計では <code>t − d</code>。b ≤ a なら追いつかない。</li>
+  <li>一定の速さで進む(途中で止まらない、速さが変わらない)。</li>
+  <li>計算・問題集・選択肢の作成・x の種類ごとの式の正誤判定は <code>js/catchup.js</code>(DOMに依存しない純粋関数)にまとめ、<code>node --test</code> でテストする。</li>
+</ul>
+
+<h2>決定事項(2026-12-02 回答)</h2>
+<table>
+  <tr><th>#</th><th>項目</th><th>決定</th></tr>
+  <tr><td>Q1</td><td>x を何にするか</td><td>弟の時間にするか兄の時間にするかを問題ごとにあらかじめ決めておき、問題文で示す(プレイヤーは選ばない)。1回の3問で両方が出る</td></tr>
+  <tr><td>Q2</td><td>式の入れ方</td><td>穴埋め(□に数を選ぶ)</td></tr>
+  <tr><td>Q3</td><td>グラフの扱い</td><td>目盛り付きの方眼で、交点を読み取らせる</td></tr>
+  <tr><td>Q4</td><td>条件を動かす問題</td><td>別のモードにする(基本モードは3問とも基本形)</td></tr>
+  <tr><td>Q5</td><td>登場人物・場面</td><td>忘れ物を届ける兄弟</td></tr>
+  <tr><td>Q6</td><td>追いつけない問題</td><td>おまけ1問として入れる</td></tr>
+  <tr><td>Q7</td><td>単位の換算</td><td>入れない(分速・m・分にそろえる)</td></tr>
+</table>
+
+<h2>未決事項</h2>
+<p>なし。タイトルは「おいつけ！（速さの問題）」、フォルダ・リポジトリ名は <code>game_math1_speed_catchup</code> に決定(2026-12-02)。</p>
+</body>
+</html>
